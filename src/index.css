@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f4f7fa;
+    color: #0f172a;
+    overscroll-behavior-y: contain;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #060709;
+    color: #f8fafc;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #060709;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.22);
+  border-radius: 9999px;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(8, 145, 178, 0.55);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(30, 203, 225, 0.45);
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes deviceVibrate {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  8% {
+    transform: translate3d(-4px, 1px, 0) rotate(-0.45deg);
+  }
+  16% {
+    transform: translate3d(4px, -1px, 0) rotate(0.45deg);
+  }
+  24% {
+    transform: translate3d(-3.5px, -1px, 0) rotate(-0.35deg);
+  }
+  32% {
+    transform: translate3d(3.5px, 1px, 0) rotate(0.35deg);
+  }
+  40% {
+    transform: translate3d(-1px, 0, 0) rotate(0deg);
+  }
+  52% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  60% {
+    transform: translate3d(-4px, -1px, 0) rotate(-0.45deg);
+  }
+  68% {
+    transform: translate3d(4px, 1px, 0) rotate(0.45deg);
+  }
+  76% {
+    transform: translate3d(-3px, 1px, 0) rotate(-0.3deg);
+  }
+  84% {
+    transform: translate3d(2.5px, -1px, 0) rotate(0.25deg);
+  }
+  92% {
+    transform: translate3d(-1.5px, 0, 0) rotate(-0.1deg);
+  }
+}
+
+@keyframes bannerVibrate {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  28% {
+    transform: translate(calc(-50% - 4px), 1px);
+  }
+  38% {
+    transform: translate(calc(-50% + 4px), -1px);
+  }
+  48% {
+    transform: translate(calc(-50% - 3px), 0);
+  }
+  58% {
+    transform: translate(calc(-50% + 3px), 1px);
+  }
+  70% {
+    transform: translate(-50%, 0);
+  }
+  80% {
+    transform: translate(calc(-50% - 2px), -1px);
+  }
+  90% {
+    transform: translate(calc(-50% + 2px), 1px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* OpenStreetMap / Leaflet Map Container Styles (No CSS filters or dark overlays) */
+.foke-leaflet-container.leaflet-container {
+  background: #e8ecf1;
+  font-family: var(--font-sans);
+}
+
+.foke-leaflet-dark.leaflet-container {
+  background: #141820;
+}
+
+.foke-leaflet-container .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.72) !important;
+  color: rgba(226, 232, 240, 0.9) !important;
+  font-size: 9px !important;
+  padding: 2px 6px !important;
+  border-top-left-radius: 6px;
+}
+
+.foke-leaflet-container .leaflet-control-attribution a {
+  color: #1ecbe1 !important;
+}
+
+.foke-leaflet-light.foke-leaflet-container .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #334155 !important;
+}
+
+.foke-leaflet-light.foke-leaflet-container .leaflet-control-attribution a {
+  color: #0891b2 !important;
+}
+
+

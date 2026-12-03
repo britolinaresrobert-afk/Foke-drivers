@@ -1,0 +1,743 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Documento privado de usuario en colección users creado obligatoriamente tras el login y completado en el formulario de registro. Solo visible para el propietario o el administrador.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID de Firebase Auth.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "description": "Nombre completo del usuario (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "description": "Correo electrónico del usuario (privado).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "telefono": {
+          "type": "string",
+          "description": "Teléfono de contacto (privado: nunca visible para otros usuarios).",
+          "minLength": 0,
+          "maxLength": 24
+        },
+        "cedula": {
+          "type": "string",
+          "description": "Número de cédula dominicana de exactamente 11 dígitos sin guiones (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 11
+        },
+        "foto": {
+          "type": "string",
+          "description": "URL en Storage o imagen de perfil.",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "fotoCedula": {
+          "type": "string",
+          "description": "Foto frontal de documento de identidad / cédula (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "fotoCedulaReverso": {
+          "type": "string",
+          "description": "Foto reverso de la cédula (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "licencia": {
+          "type": "string",
+          "description": "Foto de licencia de conducir (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "matricula": {
+          "type": "string",
+          "description": "Foto de matrícula o carta de ruta (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "seguro": {
+          "type": "string",
+          "description": "Foto de seguro del vehículo o moto (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "fotoVehiculo": {
+          "type": "string",
+          "description": "Foto del vehículo (privado: solo propietario y admin).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "fechaNacimiento": {
+          "type": "string",
+          "description": "Fecha de nacimiento ISO (YYYY-MM-DD) para validar edad mínima.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "numeroLicencia": {
+          "type": "string",
+          "description": "Número de licencia de conducir del conductor (solo dígitos, mín. 8).",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "vencimientoLicencia": {
+          "type": "string",
+          "description": "Fecha ISO de vencimiento de licencia de conducir.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "vencimientoSeguro": {
+          "type": "string",
+          "description": "Fecha ISO de vencimiento del seguro del vehículo.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "tipoVehiculo": {
+          "type": "string",
+          "description": "Tipo de vehículo.",
+          "enum": ["moto", "carro"]
+        },
+        "modeloVehiculo": {
+          "type": "string",
+          "description": "Marca y modelo del vehículo (privado).",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "colorVehiculo": {
+          "type": "string",
+          "description": "Color del vehículo (privado).",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "placa": {
+          "type": "string",
+          "description": "Placa del vehículo (de 7 a 8 caracteres alfanuméricos).",
+          "minLength": 0,
+          "maxLength": 8
+        },
+        "sector": {
+          "type": "string",
+          "description": "Ciudad, provincia o sector en República Dominicana.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "metodoPago": {
+          "type": "string",
+          "description": "Método de pago preferido opcional (configurado en la cuenta únicamente si el usuario lo desea).",
+          "enum": ["efectivo", "tarjeta"]
+        },
+        "liveProfileCaptureId": {
+          "type": "string",
+          "description": "Identificador de foto tomada en vivo con la cámara.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "rol": {
+          "type": "string",
+          "description": "Rol del usuario (conductor o pasajero).",
+          "enum": ["conductor", "pasajero"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Estado en Firestore. Pasajeros completos pasan automáticamente a 'aprobado'; conductores permanecen en 'pendiente' hasta aprobación de Admin.",
+          "enum": ["pendiente", "aprobado", "rechazado"]
+        },
+        "registroCompleto": {
+          "type": "boolean",
+          "description": "Indica si el usuario ya completó y guardó el formulario de registro."
+        },
+        "validacion": {
+          "type": "object",
+          "description": "Resumen de validación determinística de cédula, teléfono y documentos.",
+          "properties": {
+            "cedulaValida": { "type": "boolean" },
+            "telefonoValido": { "type": "boolean" },
+            "documentosCompletos": { "type": "boolean" },
+            "fechaValidacion": { "type": "string", "format": "date-time" }
+          },
+          "required": [
+            "cedulaValida",
+            "telefonoValido",
+            "documentosCompletos",
+            "fechaValidacion"
+          ]
+        },
+        "fechaRegistro": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de registro inicial asignada por serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización asignada por serverTimestamp()."
+        }
+      },
+      "required": [
+        "uid",
+        "nombre",
+        "email",
+        "telefono",
+        "cedula",
+        "foto",
+        "licencia",
+        "matricula",
+        "seguro",
+        "tipoVehiculo",
+        "placa",
+        "rol",
+        "status",
+        "registroCompleto",
+        "fechaRegistro",
+        "updatedAt"
+      ]
+    },
+    "AvailableDriver": {
+      "title": "AvailableDriver",
+      "description": "Directorio operativo sin PII de conductores aprobados disponibles para viajes. Solo expone primer nombre, foto de perfil, tipo de vehículo, placa y calificación.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firstName": {
+          "type": "string",
+          "description": "Primer nombre únicamente (sin apellidos).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Foto de perfil únicamente (nunca documentos).",
+          "minLength": 0,
+          "maxLength": 160000
+        },
+        "role": {
+          "type": "string",
+          "enum": ["conductor"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aprobado"]
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["moto", "carro"]
+        },
+        "plate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 15
+        },
+        "rating": {
+          "type": "number",
+          "description": "Calificación promedio de 0 a 5."
+        },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "photoUrl",
+        "role",
+        "status",
+        "vehicleType",
+        "plate",
+        "rating",
+        "lat",
+        "lng",
+        "updatedAt"
+      ]
+    },
+    "TripHistory": {
+      "title": "TripHistory",
+      "description": "Registro detallado de viaje completado con coordenadas de ruta y precio final pagado.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pickupName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pickupAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "vehicleType": { "type": "string", "enum": ["moto", "carro"] },
+        "paymentMethod": { "type": "string", "enum": ["efectivo", "tarjeta"] },
+        "priceRD": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "etaMinutes": { "type": "number" },
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driverPlate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "rating": { "type": "number" },
+        "completedAtLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "pickupName",
+        "pickupAddress",
+        "pickupLat",
+        "pickupLng",
+        "destinationName",
+        "destinationAddress",
+        "destinationLat",
+        "destinationLng",
+        "vehicleType",
+        "paymentMethod",
+        "priceRD",
+        "distanceKm",
+        "etaMinutes",
+        "completedAtLabel",
+        "createdAt"
+      ]
+    },
+    "PaymentMethodRecord": {
+      "title": "PaymentMethodRecord",
+      "description": "Tarjeta guardada opcionalmente por el usuario si así lo desea. El titular debe coincidir obligatoriamente con el titular de la cuenta FOKE Drivers. Nunca almacena número completo ni CVV.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brand": { "type": "string", "enum": ["Visa", "Mastercard"] },
+        "last4": { "type": "string", "pattern": "^[0-9]{4}$" },
+        "expiry": { "type": "string", "pattern": "^(0[1-9]|1[0-2])\\/[0-9]{2}$" },
+        "holder": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "brand",
+        "last4",
+        "expiry",
+        "holder",
+        "isDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DriverReviewNotification": {
+      "title": "DriverReviewNotification",
+      "description": "Notificación automática creada por el administrador al aprobar o rechazar la licencia y documentos de un conductor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aprobado", "rechazado"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "status",
+        "title",
+        "body",
+        "read",
+        "createdAt"
+      ]
+    },
+    "UniqueClaim": {
+      "title": "UniqueClaim",
+      "description": "Índice criptográfico SHA-256 sin PII para evitar duplicidad de cédula, teléfono o correo sin exponer datos de otros usuarios.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "pattern": "^(cedula|telefono|email)_[0-9a-f]{64}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "field": {
+          "type": "string",
+          "enum": ["cedula", "telefono", "email"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "field", "createdAt"]
+    },
+    "AppInstall": {
+      "title": "AppInstall",
+      "description": "Registro de descarga e instalación de la aplicación PWA por usuario autenticado, visible solo para el propietario y el administrador.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["android", "ios", "desktop", "web"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["pwa_prompt", "appinstalled", "standalone"]
+        },
+        "installedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "nombre",
+        "email",
+        "platform",
+        "source",
+        "installedAt",
+        "lastSeenAt"
+      ]
+    },
+    "LiveTrip": {
+      "title": "LiveTrip",
+      "description": "Viaje en tiempo real sincronizado entre pasajero y conductor aprobado mediante Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "passengerPhotoUrl": { "type": "string", "minLength": 0, "maxLength": 160000 },
+        "driverUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "driverName": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "driverPhotoUrl": { "type": "string", "minLength": 0, "maxLength": 160000 },
+        "driverPlate": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "driverRating": { "type": "number" },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "pickupName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pickupAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "vehicleType": { "type": "string", "enum": ["moto", "carro"] },
+        "paymentMethod": { "type": "string", "enum": ["efectivo", "tarjeta"] },
+        "priceRD": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "etaMinutes": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["searching", "accepted", "arrived", "in_progress", "completed", "cancelled"]
+        },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "passengerUid",
+        "passengerName",
+        "passengerPhotoUrl",
+        "driverUid",
+        "driverName",
+        "driverPhotoUrl",
+        "driverPlate",
+        "driverRating",
+        "driverLat",
+        "driverLng",
+        "pickupName",
+        "pickupAddress",
+        "pickupLat",
+        "pickupLng",
+        "destinationName",
+        "destinationAddress",
+        "destinationLat",
+        "destinationLng",
+        "vehicleType",
+        "paymentMethod",
+        "priceRD",
+        "distanceKm",
+        "etaMinutes",
+        "status",
+        "rating",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveTripMessage": {
+      "title": "LiveTripMessage",
+      "description": "Mensaje de chat rápido en tiempo real entre el pasajero y el conductor asignado del viaje.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tripId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["passenger", "driver"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tripId",
+        "passengerUid",
+        "driverUid",
+        "senderUid",
+        "senderRole",
+        "senderName",
+        "text",
+        "createdAt"
+      ]
+    },
+    "SavedPlaceRecord": {
+      "title": "SavedPlaceRecord",
+      "description": "Lugar favorito guardado por el usuario (Casa, Trabajo, etc.) para pedir viajes más rápido.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "neighborhoodId": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "label", "address", "neighborhoodId", "lat", "lng", "createdAt"]
+    },
+    "DriverRating": {
+      "title": "DriverRating",
+      "description": "Calificación real (1 a 5 estrellas) emitida por el pasajero tras completar un viaje.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tripId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tripId", "driverUid", "passengerUid", "rating", "createdAt"]
+    },
+    "TripShare": {
+      "title": "TripShare",
+      "description": "Enlace seguro por token de alta entropía para compartir seguimiento en vivo del viaje sin exponer PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 20, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tripId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "driverFirstName": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "driverPhotoUrl": { "type": "string", "minLength": 0, "maxLength": 160000 },
+        "driverPlate": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "vehicleType": { "type": "string", "enum": ["moto", "carro"] },
+        "pickupName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pickupLat": { "type": "number" },
+        "pickupLng": { "type": "number" },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "status": { "type": "string", "enum": ["searching", "accepted", "arrived", "in_progress", "completed", "cancelled"] },
+        "isSos": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tripId",
+        "ownerUid",
+        "driverUid",
+        "driverFirstName",
+        "driverPhotoUrl",
+        "driverPlate",
+        "vehicleType",
+        "pickupName",
+        "pickupLat",
+        "pickupLng",
+        "destinationName",
+        "destinationLat",
+        "destinationLng",
+        "driverLat",
+        "driverLng",
+        "status",
+        "isSos",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Alerta de emergencia SOS activa en ruta visible para los participantes y el administrador.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tripId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "driverUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "triggeredByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["passenger", "driver"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "vehicleType": { "type": "string", "enum": ["moto", "carro"] },
+        "plate": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "pickupName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "destinationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shareToken": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tripId",
+        "passengerUid",
+        "driverUid",
+        "triggeredByUid",
+        "role",
+        "lat",
+        "lng",
+        "vehicleType",
+        "plate",
+        "pickupName",
+        "destinationName",
+        "shareToken",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Colección privada users con datos de registro iniciales y completos en Firestore."
+    },
+    "/app_installs/{userId}": {
+      "schema": { "$ref": "#/entities/AppInstall" },
+      "description": "Registro de usuarios autenticados que descargaron/instalaron la app FOKE Drivers."
+    },
+    "/unique_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/UniqueClaim" },
+      "description": "Índice cifrado SHA-256 para validar unicidad de cédula, teléfono y correo sin lectura de PII."
+    },
+    "/available_drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/AvailableDriver" },
+      "description": "Directorio operativo sin PII de conductores aprobados disponibles para viajes (primer nombre, foto de perfil, vehículo, placa, calificación)."
+    },
+    "/live_trips/{tripId}": {
+      "schema": { "$ref": "#/entities/LiveTrip" },
+      "description": "Solicitudes y viajes activos en tiempo real sincronizados entre pasajero y conductor."
+    },
+    "/live_trips/{tripId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/LiveTripMessage" },
+      "description": "Mensajes de chat rápido en vivo entre el pasajero y el conductor de un viaje."
+    },
+    "/driver_ratings/{tripId}": {
+      "schema": { "$ref": "#/entities/DriverRating" },
+      "description": "Calificaciones reales de pasajeros para conductores tras completar viajes."
+    },
+    "/trip_shares/{shareToken}": {
+      "schema": { "$ref": "#/entities/TripShare" },
+      "description": "Seguimiento en tiempo real compartido por token seguro sin PII."
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Alertas de emergencia SOS en tiempo real."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TripHistory" },
+      "description": "Historial privado de viajes completados por el usuario."
+    },
+    "/users/{userId}/saved_places/{placeId}": {
+      "schema": { "$ref": "#/entities/SavedPlaceRecord" },
+      "description": "Lugares favoritos guardados del usuario (Casa, Trabajo, etc.)."
+    },
+    "/users/{userId}/payment_methods/{cardId}": {
+      "schema": { "$ref": "#/entities/PaymentMethodRecord" },
+      "description": "Métodos de pago guardados opcionalmente por el usuario bajo su cuenta, con verificación de titular."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/DriverReviewNotification" },
+      "description": "Notificaciones push de aprobación o rechazo de licencia enviadas por el administrador al conductor."
+    }
+  }
+}

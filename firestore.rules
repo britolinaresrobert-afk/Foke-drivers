@@ -1,0 +1,1492 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Owners may sign in via Google or Email/Password; uid isolation still strictly enforced
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Admin requires verified email to prevent email-spoofing attacks
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true && (
+          request.auth.token.email == 'britolinaresrobert@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidOptionalMediaString(val) {
+      return val is string && val.size() <= 160000;
+    }
+
+    function isValidRequiredMediaString(val) {
+      return val is string &&
+        val.size() >= 10 &&
+        val.size() <= 160000 &&
+        (val.matches('^https://.*') || val.matches('^http://.*') || val.matches('^data:image/.*'));
+    }
+
+    function isValidValidationSummary(v) {
+      return v is map &&
+        v.keys().hasAll([
+          'cedulaValida',
+          'telefonoValido',
+          'documentosCompletos',
+          'fechaValidacion'
+        ]) &&
+        v.keys().hasOnly([
+          'cedulaValida',
+          'telefonoValido',
+          'documentosCompletos',
+          'fechaValidacion'
+        ]) &&
+        v.cedulaValida == true &&
+        v.telefonoValido == true &&
+        v.documentosCompletos == true &&
+        v.fechaValidacion is timestamp;
+    }
+
+    function hasValidCompleteRegistration(data) {
+      return !data.registroCompleto || (
+        data.nombre.size() >= 2 &&
+        data.email.size() >= 5 &&
+        data.telefono.size() >= 7 &&
+        data.cedula.size() == 11 &&
+        isValidRequiredMediaString(data.foto) &&
+        (
+          !('validacion' in data) || (
+            data.nombre.size() >= 10 &&
+            data.telefono.matches('^(809|829|849)[0-9]{7}$') &&
+            data.cedula.matches('^[0-9]{11}$') &&
+            'fechaNacimiento' in data &&
+            data.fechaNacimiento is string &&
+            data.fechaNacimiento.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+            'fotoCedula' in data &&
+            isValidRequiredMediaString(data.fotoCedula) &&
+            'fotoCedulaReverso' in data &&
+            isValidRequiredMediaString(data.fotoCedulaReverso) &&
+            (
+              data.rol == 'pasajero' || (
+                'fotoVehiculo' in data &&
+                isValidRequiredMediaString(data.fotoVehiculo) &&
+                'numeroLicencia' in data &&
+                data.numeroLicencia is string &&
+                data.numeroLicencia.matches('^[0-9]{8,30}$') &&
+                'vencimientoLicencia' in data &&
+                data.vencimientoLicencia is string &&
+                data.vencimientoLicencia.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                'vencimientoSeguro' in data &&
+                data.vencimientoSeguro is string &&
+                data.vencimientoSeguro.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              )
+            )
+          )
+        ) &&
+        (
+          (
+            data.rol == 'pasajero' &&
+            'fotoCedula' in data &&
+            isValidRequiredMediaString(data.fotoCedula)
+          ) || (
+            data.rol == 'conductor' &&
+            data.placa.size() >= 7 &&
+            data.placa.size() <= 8 &&
+            isValidRequiredMediaString(data.licencia) &&
+            isValidRequiredMediaString(data.matricula) &&
+            isValidRequiredMediaString(data.seguro)
+          )
+        )
+      );
+    }
+
+    // Passengers with complete registration are auto-approved; conductors start 'pendiente' until Admin approves
+    function isValidOwnerStatus(data) {
+      return (
+        (data.rol == 'conductor' && data.status == 'pendiente') ||
+        (data.rol == 'pasajero' && (
+          (!data.registroCompleto && data.status == 'pendiente') ||
+          (data.registroCompleto && data.status == 'aprobado')
+        ))
+      );
+    }
+
+    // On owner update: cannot self-promote a pending/rejected driver to approved; already-approved drivers keep or revert to pending
+    function isValidOwnerUpdateStatus(incomingData, existingData) {
+      return isValidOwnerStatus(incomingData) || (
+        incomingData.rol == 'conductor' &&
+        incomingData.status == 'aprobado' &&
+        existingData.rol == 'conductor' &&
+        existingData.status == 'aprobado'
+      );
+    }
+
+    function hasValidOptionalUserFields(data) {
+      return (!('fotoCedula' in data) || isValidOptionalMediaString(data.fotoCedula)) &&
+        (!('fotoCedulaReverso' in data) || isValidOptionalMediaString(data.fotoCedulaReverso)) &&
+        (!('fotoVehiculo' in data) || isValidOptionalMediaString(data.fotoVehiculo)) &&
+        (!('fechaNacimiento' in data) || (data.fechaNacimiento is string && data.fechaNacimiento.size() <= 20)) &&
+        (!('numeroLicencia' in data) || (data.numeroLicencia is string && data.numeroLicencia.size() <= 30)) &&
+        (!('vencimientoLicencia' in data) || (data.vencimientoLicencia is string && data.vencimientoLicencia.size() <= 20)) &&
+        (!('vencimientoSeguro' in data) || (data.vencimientoSeguro is string && data.vencimientoSeguro.size() <= 20)) &&
+        (!('modeloVehiculo' in data) || (data.modeloVehiculo is string && data.modeloVehiculo.size() <= 80)) &&
+        (!('colorVehiculo' in data) || (data.colorVehiculo is string && data.colorVehiculo.size() <= 40)) &&
+        (!('sector' in data) || (data.sector is string && data.sector.size() <= 60)) &&
+        (!('metodoPago' in data) || data.metodoPago in ['efectivo', 'tarjeta']) &&
+        (!('liveProfileCaptureId' in data) || (data.liveProfileCaptureId is string && data.liveProfileCaptureId.size() <= 80)) &&
+        (!('validacion' in data) || isValidValidationSummary(data.validacion));
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'uid',
+          'nombre',
+          'email',
+          'telefono',
+          'cedula',
+          'foto',
+          'licencia',
+          'matricula',
+          'seguro',
+          'tipoVehiculo',
+          'placa',
+          'rol',
+          'status',
+          'registroCompleto',
+          'fechaRegistro',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'nombre',
+          'email',
+          'telefono',
+          'cedula',
+          'foto',
+          'fotoCedula',
+          'fotoCedulaReverso',
+          'licencia',
+          'matricula',
+          'seguro',
+          'fotoVehiculo',
+          'fechaNacimiento',
+          'numeroLicencia',
+          'vencimientoLicencia',
+          'vencimientoSeguro',
+          'tipoVehiculo',
+          'modeloVehiculo',
+          'colorVehiculo',
+          'placa',
+          'sector',
+          'metodoPago',
+          'liveProfileCaptureId',
+          'rol',
+          'status',
+          'registroCompleto',
+          'validacion',
+          'fechaRegistro',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.nombre is string &&
+        data.nombre.size() <= 80 &&
+        data.email is string &&
+        data.email.size() <= 120 &&
+        data.telefono is string &&
+        data.telefono.size() <= 24 &&
+        data.cedula is string &&
+        data.cedula.size() <= 11 &&
+        isValidOptionalMediaString(data.foto) &&
+        isValidOptionalMediaString(data.licencia) &&
+        isValidOptionalMediaString(data.matricula) &&
+        isValidOptionalMediaString(data.seguro) &&
+        data.tipoVehiculo in ['moto', 'carro'] &&
+        data.placa is string &&
+        data.placa.size() <= 8 &&
+        data.rol in ['conductor', 'pasajero'] &&
+        data.status in ['pendiente', 'aprobado', 'rechazado'] &&
+        data.registroCompleto is bool &&
+        data.fechaRegistro is timestamp &&
+        data.updatedAt is timestamp &&
+        hasValidOptionalUserFields(data) &&
+        hasValidCompleteRegistration(data);
+    }
+
+    // Bootstrapped admin directory
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Privacy-preserving SHA-256 uniqueness claims for cédula, teléfono, and email
+    function isValidUniqueClaim(data) {
+      return data.keys().hasAll(['id', 'uid', 'field', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'uid', 'field', 'createdAt']) &&
+        data.id is string &&
+        data.id.matches('^(cedula|telefono|email)_[0-9a-f]{64}$') &&
+        isValidId(data.uid) &&
+        data.field in ['cedula', 'telefono', 'email'] &&
+        data.createdAt is timestamp;
+    }
+
+    match /unique_claims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isValidId(claimId) &&
+        isSignedIn() &&
+        isValidUniqueClaim(incoming()) &&
+        incoming().id == claimId &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(claimId) && isOwner(existing().uid);
+    }
+
+    // Users collection: strict owner + admin privacy isolation
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() &&
+        resource.data.status in ['pendiente', 'aprobado', 'rechazado'] &&
+        request.query.limit <= 200;
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        isValidOwnerStatus(incoming()) &&
+        (!('validacion' in incoming()) || incoming().validacion.fechaValidacion == request.time) &&
+        incoming().fechaRegistro == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) && (
+        (
+          isOwner(userId) &&
+          isValidUserAccount(incoming()) &&
+          incoming().uid == userId &&
+          incoming().uid == request.auth.uid &&
+          isValidOwnerUpdateStatus(incoming(), existing()) &&
+          (!('validacion' in incoming()) || incoming().validacion.fechaValidacion == request.time) &&
+          (
+            (!('fechaRegistro' in existing()) || !(existing().fechaRegistro is timestamp))
+              ? incoming().fechaRegistro == request.time
+              : incoming().fechaRegistro == existing().fechaRegistro
+          ) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'uid',
+            'nombre',
+            'email',
+            'telefono',
+            'cedula',
+            'foto',
+            'fotoCedula',
+            'fotoCedulaReverso',
+            'licencia',
+            'matricula',
+            'seguro',
+            'fotoVehiculo',
+            'fechaNacimiento',
+            'numeroLicencia',
+            'vencimientoLicencia',
+            'vencimientoSeguro',
+            'tipoVehiculo',
+            'modeloVehiculo',
+            'colorVehiculo',
+            'placa',
+            'sector',
+            'metodoPago',
+            'liveProfileCaptureId',
+            'rol',
+            'status',
+            'registroCompleto',
+            'validacion',
+            'fechaRegistro',
+            'updatedAt',
+            'role',
+            'accountType',
+            'fullName',
+            'phone',
+            'photoUrl',
+            'docIdentityUrl',
+            'docLicenseUrl',
+            'docRegistrationUrl',
+            'docInsuranceUrl',
+            'vehicleType',
+            'vehicleModel',
+            'vehicleColor',
+            'plate',
+            'preferredPayment',
+            'reviewStatus',
+            'createdAt'
+          ])
+        ) || (
+          isOwner(userId) &&
+          isValidUserAccount(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().uid == request.auth.uid &&
+          incoming().rol == existing().rol &&
+          incoming().status == existing().status &&
+          incoming().fechaRegistro == existing().fechaRegistro &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'metodoPago',
+            'updatedAt'
+          ])
+        ) || (
+          isAdmin() &&
+          isValidUserAccount(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().rol == existing().rol &&
+          incoming().fechaRegistro == existing().fechaRegistro &&
+          incoming().status in ['pendiente', 'aprobado', 'rechazado'] &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    function matchesAccountHolder(userId, holder) {
+      return holder is string &&
+        holder.size() >= 2 &&
+        holder.size() <= 80 &&
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.nombre is string &&
+        get(/databases/$(database)/documents/users/$(userId)).data.nombre.size() >= 2 &&
+        holder.lower().trim() == get(/databases/$(database)/documents/users/$(userId)).data.nombre.lower().trim();
+    }
+
+    function isValidPaymentMethod(data, userId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'brand',
+          'last4',
+          'expiry',
+          'holder',
+          'isDefault',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'brand',
+          'last4',
+          'expiry',
+          'holder',
+          'isDefault',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.brand in ['Visa', 'Mastercard'] &&
+        data.last4 is string &&
+        data.last4.matches('^[0-9]{4}$') &&
+        data.expiry is string &&
+        data.expiry.matches('^(0[1-9]|1[0-2])\\/[0-9]{2}$') &&
+        matchesAccountHolder(userId, data.holder) &&
+        data.isDefault is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Optional saved payment methods: owner-only CRUD, titular must match FOKE Drivers account owner
+    match /users/{userId}/payment_methods/{cardId} {
+      allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+      allow list: if isValidId(userId) &&
+        isOwner(userId) &&
+        resource.data.uid == request.auth.uid &&
+        request.query.limit <= 20;
+
+      allow create: if isValidId(userId) &&
+        isValidId(cardId) &&
+        isOwner(userId) &&
+        isValidPaymentMethod(incoming(), userId) &&
+        incoming().id == cardId &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidId(cardId) &&
+        isOwner(userId) &&
+        isValidPaymentMethod(incoming(), userId) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand',
+          'last4',
+          'expiry',
+          'holder',
+          'isDefault',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+    }
+
+    function isValidAvailableDriver(data) {
+      return data.keys().hasAll([
+          'uid',
+          'firstName',
+          'photoUrl',
+          'role',
+          'status',
+          'vehicleType',
+          'plate',
+          'rating',
+          'lat',
+          'lng',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'firstName',
+          'photoUrl',
+          'role',
+          'status',
+          'vehicleType',
+          'plate',
+          'rating',
+          'lat',
+          'lng',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.firstName is string &&
+        data.firstName.size() >= 1 &&
+        data.firstName.size() <= 40 &&
+        !data.firstName.matches('.*\\s.*') &&
+        isValidOptionalMediaString(data.photoUrl) &&
+        data.role == 'conductor' &&
+        data.status == 'aprobado' &&
+        data.vehicleType in ['moto', 'carro'] &&
+        data.plate is string &&
+        data.plate.size() >= 2 &&
+        data.plate.size() <= 15 &&
+        (data.rating is int || data.rating is float) &&
+        data.rating >= 0 &&
+        data.rating <= 5 &&
+        (data.lat is int || data.lat is float) &&
+        data.lat >= -90 &&
+        data.lat <= 90 &&
+        (data.lng is int || data.lng is float) &&
+        data.lng >= -180 &&
+        data.lng <= 180 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isApprovedDriverUser(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.rol == 'conductor' &&
+        get(/databases/$(database)/documents/users/$(uid)).data.status == 'aprobado' &&
+        get(/databases/$(database)/documents/users/$(uid)).data.registroCompleto == true;
+    }
+
+    // Non-PII directory of admin-approved drivers visible only to signed-in users
+    match /available_drivers/{driverId} {
+      allow get: if isValidId(driverId) &&
+        isSignedIn() &&
+        existing().status == 'aprobado' &&
+        existing().role == 'conductor';
+      allow list: if isSignedIn() &&
+        resource.data.status == 'aprobado' &&
+        resource.data.role == 'conductor' &&
+        request.query.limit <= 50;
+
+      allow create: if isValidId(driverId) &&
+        isValidAvailableDriver(incoming()) &&
+        incoming().uid == driverId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(driverId) &&
+            isApprovedDriverUser(driverId) &&
+            incoming().plate == get(/databases/$(database)/documents/users/$(driverId)).data.placa &&
+            incoming().vehicleType == get(/databases/$(database)/documents/users/$(driverId)).data.tipoVehiculo &&
+            incoming().rating == 0
+          )
+        );
+
+      allow update: if isValidId(driverId) &&
+        isValidAvailableDriver(incoming()) &&
+        incoming().uid == driverId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(driverId) &&
+            isApprovedDriverUser(driverId) &&
+            incoming().uid == existing().uid &&
+            incoming().firstName == existing().firstName &&
+            incoming().photoUrl == existing().photoUrl &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().vehicleType == existing().vehicleType &&
+            incoming().plate == existing().plate &&
+            incoming().rating == existing().rating &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(driverId) && (isAdmin() || isOwner(driverId));
+    }
+
+    function hasValidOptionalTripFields(data) {
+      return (!('driverName' in data) || (data.driverName is string && data.driverName.size() >= 1 && data.driverName.size() <= 80)) &&
+        (!('driverPlate' in data) || (data.driverPlate is string && data.driverPlate.size() >= 1 && data.driverPlate.size() <= 20)) &&
+        (!('rating' in data) || ((data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5));
+    }
+
+    function isValidTripHistory(data) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'pickupName',
+          'pickupAddress',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationAddress',
+          'destinationLat',
+          'destinationLng',
+          'vehicleType',
+          'paymentMethod',
+          'priceRD',
+          'distanceKm',
+          'etaMinutes',
+          'completedAtLabel',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'pickupName',
+          'pickupAddress',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationAddress',
+          'destinationLat',
+          'destinationLng',
+          'vehicleType',
+          'paymentMethod',
+          'priceRD',
+          'distanceKm',
+          'etaMinutes',
+          'driverName',
+          'driverPlate',
+          'rating',
+          'completedAtLabel',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.pickupName is string &&
+        data.pickupName.size() >= 1 &&
+        data.pickupName.size() <= 120 &&
+        data.pickupAddress is string &&
+        data.pickupAddress.size() >= 1 &&
+        data.pickupAddress.size() <= 200 &&
+        (data.pickupLat is int || data.pickupLat is float) &&
+        data.pickupLat >= -90 &&
+        data.pickupLat <= 90 &&
+        (data.pickupLng is int || data.pickupLng is float) &&
+        data.pickupLng >= -180 &&
+        data.pickupLng <= 180 &&
+        data.destinationName is string &&
+        data.destinationName.size() >= 1 &&
+        data.destinationName.size() <= 120 &&
+        data.destinationAddress is string &&
+        data.destinationAddress.size() >= 1 &&
+        data.destinationAddress.size() <= 200 &&
+        (data.destinationLat is int || data.destinationLat is float) &&
+        data.destinationLat >= -90 &&
+        data.destinationLat <= 90 &&
+        (data.destinationLng is int || data.destinationLng is float) &&
+        data.destinationLng >= -180 &&
+        data.destinationLng <= 180 &&
+        data.vehicleType in ['moto', 'carro'] &&
+        data.paymentMethod in ['efectivo', 'tarjeta'] &&
+        (data.priceRD is int || data.priceRD is float) &&
+        data.priceRD >= 70 &&
+        data.priceRD <= 500000 &&
+        (data.distanceKm is int || data.distanceKm is float) &&
+        data.distanceKm >= 0 &&
+        data.distanceKm <= 1000 &&
+        (data.etaMinutes is int || data.etaMinutes is float) &&
+        data.etaMinutes >= 1 &&
+        data.etaMinutes <= 1440 &&
+        data.completedAtLabel is string &&
+        data.completedAtLabel.size() >= 1 &&
+        data.completedAtLabel.size() <= 60 &&
+        data.createdAt is timestamp &&
+        hasValidOptionalTripFields(data);
+    }
+
+    // Completed trip history strictly isolated to owner
+    match /users/{userId}/trips/{tripId} {
+      allow get: if isValidId(userId) && isValidId(tripId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+
+      allow create: if isValidId(userId) &&
+        isValidId(tripId) &&
+        isOwner(userId) &&
+        isValidTripHistory(incoming()) &&
+        incoming().id == tripId &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(userId));
+
+      allow update: if isValidId(userId) &&
+        isValidId(tripId) &&
+        isOwner(userId) &&
+        isValidTripHistory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rating']);
+
+      allow delete: if isValidId(userId) && isValidId(tripId) && isOwner(userId);
+    }
+
+    function isValidDriverNotification(data) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'status',
+          'title',
+          'body',
+          'read',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'status',
+          'title',
+          'body',
+          'read',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.uid) &&
+        data.status in ['aprobado', 'rechazado'] &&
+        data.title is string &&
+        data.title.size() >= 3 &&
+        data.title.size() <= 120 &&
+        data.body is string &&
+        data.body.size() >= 5 &&
+        data.body.size() <= 320 &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Driver license review push notifications: admin-only creation, owner-only read/mark-read
+    match /users/{userId}/notifications/{notifId} {
+      allow get: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+      allow list: if isValidId(userId) &&
+        isOwner(userId) &&
+        resource.data.uid == request.auth.uid &&
+        request.query.limit <= 30;
+
+      allow create: if isValidId(userId) &&
+        isValidId(notifId) &&
+        isAdmin() &&
+        isValidDriverNotification(incoming()) &&
+        incoming().id == notifId &&
+        incoming().uid == userId &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isValidId(notifId) &&
+        isOwner(userId) &&
+        isValidDriverNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().status == existing().status &&
+        incoming().title == existing().title &&
+        incoming().body == existing().body &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().read is bool &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+    }
+
+    function isValidAppInstall(data) {
+      return data.keys().hasAll([
+          'uid',
+          'nombre',
+          'email',
+          'platform',
+          'source',
+          'installedAt',
+          'lastSeenAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'nombre',
+          'email',
+          'platform',
+          'source',
+          'installedAt',
+          'lastSeenAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.nombre is string &&
+        data.nombre.size() <= 80 &&
+        data.email is string &&
+        data.email.size() <= 120 &&
+        data.platform in ['android', 'ios', 'desktop', 'web'] &&
+        data.source in ['pwa_prompt', 'appinstalled', 'standalone'] &&
+        data.installedAt is timestamp &&
+        data.lastSeenAt is timestamp;
+    }
+
+    // Authenticated PWA downloads/installs: owner creates/updates own record, ONLY admin can list all downloads
+    match /app_installs/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() &&
+        resource.data.uid is string &&
+        resource.data.platform in ['android', 'ios', 'desktop', 'web'] &&
+        request.query.limit <= 200;
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidAppInstall(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().installedAt == request.time &&
+        incoming().lastSeenAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidAppInstall(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().installedAt == existing().installedAt &&
+        incoming().lastSeenAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nombre',
+          'email',
+          'platform',
+          'source',
+          'lastSeenAt'
+        ]);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    function isValidLat(val) {
+      return (val is int || val is float) && val >= -90 && val <= 90;
+    }
+
+    function isValidLng(val) {
+      return (val is int || val is float) && val >= -180 && val <= 180;
+    }
+
+    function isValidLiveTrip(data) {
+      return data.keys().hasAll([
+          'id',
+          'passengerUid',
+          'passengerName',
+          'passengerPhotoUrl',
+          'driverUid',
+          'driverName',
+          'driverPhotoUrl',
+          'driverPlate',
+          'driverRating',
+          'driverLat',
+          'driverLng',
+          'pickupName',
+          'pickupAddress',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationAddress',
+          'destinationLat',
+          'destinationLng',
+          'vehicleType',
+          'paymentMethod',
+          'priceRD',
+          'distanceKm',
+          'etaMinutes',
+          'status',
+          'rating',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'passengerUid',
+          'passengerName',
+          'passengerPhotoUrl',
+          'driverUid',
+          'driverName',
+          'driverPhotoUrl',
+          'driverPlate',
+          'driverRating',
+          'driverLat',
+          'driverLng',
+          'pickupName',
+          'pickupAddress',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationAddress',
+          'destinationLat',
+          'destinationLng',
+          'vehicleType',
+          'paymentMethod',
+          'priceRD',
+          'distanceKm',
+          'etaMinutes',
+          'status',
+          'rating',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.passengerUid) &&
+        data.passengerName is string &&
+        data.passengerName.size() >= 1 &&
+        data.passengerName.size() <= 40 &&
+        isValidOptionalMediaString(data.passengerPhotoUrl) &&
+        data.driverUid is string &&
+        data.driverUid.size() <= 128 &&
+        data.driverName is string &&
+        data.driverName.size() <= 40 &&
+        isValidOptionalMediaString(data.driverPhotoUrl) &&
+        data.driverPlate is string &&
+        data.driverPlate.size() <= 15 &&
+        (data.driverRating is int || data.driverRating is float) &&
+        data.driverRating >= 0 &&
+        data.driverRating <= 5 &&
+        isValidLat(data.driverLat) &&
+        isValidLng(data.driverLng) &&
+        data.pickupName is string &&
+        data.pickupName.size() >= 1 &&
+        data.pickupName.size() <= 120 &&
+        data.pickupAddress is string &&
+        data.pickupAddress.size() >= 1 &&
+        data.pickupAddress.size() <= 200 &&
+        isValidLat(data.pickupLat) &&
+        isValidLng(data.pickupLng) &&
+        data.destinationName is string &&
+        data.destinationName.size() >= 1 &&
+        data.destinationName.size() <= 120 &&
+        data.destinationAddress is string &&
+        data.destinationAddress.size() >= 1 &&
+        data.destinationAddress.size() <= 200 &&
+        isValidLat(data.destinationLat) &&
+        isValidLng(data.destinationLng) &&
+        data.vehicleType in ['moto', 'carro'] &&
+        data.paymentMethod in ['efectivo', 'tarjeta'] &&
+        (data.priceRD is int || data.priceRD is float) &&
+        data.priceRD >= 70 &&
+        data.priceRD <= 500000 &&
+        (data.distanceKm is int || data.distanceKm is float) &&
+        data.distanceKm >= 0 &&
+        data.distanceKm <= 1000 &&
+        (data.etaMinutes is int || data.etaMinutes is float) &&
+        data.etaMinutes >= 1 &&
+        data.etaMinutes <= 1440 &&
+        data.status in ['searching', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled'] &&
+        (data.rating is int || data.rating is float) &&
+        data.rating >= 0 &&
+        data.rating <= 5 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasImmutableLiveTripCore(incomingData, existingData) {
+      return incomingData.id == existingData.id &&
+        incomingData.passengerUid == existingData.passengerUid &&
+        incomingData.passengerName == existingData.passengerName &&
+        incomingData.passengerPhotoUrl == existingData.passengerPhotoUrl &&
+        incomingData.pickupName == existingData.pickupName &&
+        incomingData.pickupAddress == existingData.pickupAddress &&
+        incomingData.pickupLat == existingData.pickupLat &&
+        incomingData.pickupLng == existingData.pickupLng &&
+        incomingData.destinationName == existingData.destinationName &&
+        incomingData.destinationAddress == existingData.destinationAddress &&
+        incomingData.destinationLat == existingData.destinationLat &&
+        incomingData.destinationLng == existingData.destinationLng &&
+        incomingData.vehicleType == existingData.vehicleType &&
+        incomingData.paymentMethod == existingData.paymentMethod &&
+        incomingData.priceRD == existingData.priceRD &&
+        incomingData.distanceKm == existingData.distanceKm &&
+        incomingData.etaMinutes == existingData.etaMinutes &&
+        incomingData.createdAt == existingData.createdAt;
+    }
+
+    function hasCompletedFokeAccount(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.registroCompleto == true;
+    }
+
+    // Real-time trips shared across passenger and approved drivers
+    match /live_trips/{tripId} {
+      allow get: if isValidId(tripId) &&
+        isSignedIn() && (
+          existing().passengerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          existing().status == 'searching' ||
+          isAdmin()
+        );
+
+      allow list: if isSignedIn() &&
+        request.query.limit <= 50 && (
+          resource.data.passengerUid == request.auth.uid ||
+          resource.data.driverUid == request.auth.uid ||
+          resource.data.status == 'searching'
+        );
+
+      allow create: if isValidId(tripId) &&
+        isSignedIn() &&
+        hasCompletedFokeAccount(request.auth.uid) &&
+        isValidLiveTrip(incoming()) &&
+        incoming().id == tripId &&
+        incoming().passengerUid == request.auth.uid &&
+        incoming().driverUid == '' &&
+        incoming().status == 'searching' &&
+        incoming().rating == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(tripId) &&
+        isSignedIn() &&
+        isValidLiveTrip(incoming()) &&
+        hasImmutableLiveTripCore(incoming(), existing()) &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Passenger cancels searching or accepted trip
+          (
+            existing().passengerUid == request.auth.uid &&
+            existing().status in ['searching', 'accepted'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 2: Passenger rates completed trip
+          (
+            existing().passengerUid == request.auth.uid &&
+            existing().status == 'completed' &&
+            incoming().status == 'completed' &&
+            incoming().rating >= 1 &&
+            incoming().rating <= 5 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'updatedAt'])
+          ) ||
+          // Action 3: Verified approved driver accepts searching trip
+          (
+            existing().status == 'searching' &&
+            existing().driverUid == '' &&
+            isApprovedDriverUser(request.auth.uid) &&
+            incoming().status == 'accepted' &&
+            incoming().driverUid == request.auth.uid &&
+            incoming().driverPlate == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.placa &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'driverUid',
+              'driverName',
+              'driverPhotoUrl',
+              'driverPlate',
+              'driverRating',
+              'driverLat',
+              'driverLng',
+              'status',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 4: Assigned driver updates GPS or advances trip state (accepted -> arrived -> in_progress -> completed)
+          (
+            existing().driverUid == request.auth.uid &&
+            existing().status in ['accepted', 'arrived', 'in_progress'] &&
+            incoming().driverUid == existing().driverUid &&
+            incoming().rating == existing().rating && (
+              (
+                incoming().status == existing().status &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['driverLat', 'driverLng', 'updatedAt'])
+              ) || (
+                existing().status == 'accepted' &&
+                incoming().status == 'arrived' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'updatedAt'])
+              ) || (
+                existing().status in ['accepted', 'arrived'] &&
+                incoming().status == 'in_progress' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'updatedAt'])
+              ) || (
+                existing().status == 'in_progress' &&
+                incoming().status == 'completed' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(tripId) &&
+        isSignedIn() && (
+          existing().passengerUid == request.auth.uid ||
+          isAdmin()
+        );
+
+      function isValidLiveTripMessage(data) {
+        return data.keys().hasAll([
+            'id',
+            'tripId',
+            'passengerUid',
+            'driverUid',
+            'senderUid',
+            'senderRole',
+            'senderName',
+            'text',
+            'createdAt'
+          ]) &&
+          data.keys().hasOnly([
+            'id',
+            'tripId',
+            'passengerUid',
+            'driverUid',
+            'senderUid',
+            'senderRole',
+            'senderName',
+            'text',
+            'createdAt'
+          ]) &&
+          isValidId(data.id) &&
+          isValidId(data.tripId) &&
+          isValidId(data.passengerUid) &&
+          isValidId(data.driverUid) &&
+          isValidId(data.senderUid) &&
+          data.senderRole in ['passenger', 'driver'] &&
+          data.senderName is string &&
+          data.senderName.size() >= 1 &&
+          data.senderName.size() <= 40 &&
+          data.text is string &&
+          data.text.size() >= 1 &&
+          data.text.size() <= 400 &&
+          data.createdAt is timestamp;
+      }
+
+      // Real-time trip chat messages: strictly isolated to the trip's passenger and assigned driver
+      match /messages/{msgId} {
+        allow get: if isValidId(tripId) &&
+          isValidId(msgId) &&
+          isSignedIn() && (
+            existing().passengerUid == request.auth.uid ||
+            existing().driverUid == request.auth.uid
+          );
+
+        allow list: if isValidId(tripId) &&
+          isSignedIn() &&
+          request.query.limit <= 60 && (
+            resource.data.passengerUid == request.auth.uid ||
+            resource.data.driverUid == request.auth.uid
+          );
+
+        allow create: if isValidId(tripId) &&
+          isValidId(msgId) &&
+          isSignedIn() &&
+          isValidLiveTripMessage(incoming()) &&
+          incoming().id == msgId &&
+          incoming().tripId == tripId &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/live_trips/$(tripId)) &&
+          get(/databases/$(database)/documents/live_trips/$(tripId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
+          incoming().passengerUid == get(/databases/$(database)/documents/live_trips/$(tripId)).data.passengerUid &&
+          incoming().driverUid == get(/databases/$(database)/documents/live_trips/$(tripId)).data.driverUid && (
+            (incoming().senderRole == 'passenger' && incoming().passengerUid == request.auth.uid) ||
+            (incoming().senderRole == 'driver' && incoming().driverUid == request.auth.uid)
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    function isValidSavedPlace(data) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'label',
+          'address',
+          'neighborhoodId',
+          'lat',
+          'lng',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'uid',
+          'label',
+          'address',
+          'neighborhoodId',
+          'lat',
+          'lng',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.uid) &&
+        data.label is string &&
+        data.label.size() >= 1 &&
+        data.label.size() <= 60 &&
+        data.address is string &&
+        data.address.size() >= 1 &&
+        data.address.size() <= 200 &&
+        data.neighborhoodId is string &&
+        data.neighborhoodId.size() <= 60 &&
+        isValidLat(data.lat) &&
+        isValidLng(data.lng) &&
+        data.createdAt is timestamp;
+    }
+
+    // Saved places (Casa, Trabajo, etc.) strictly isolated to owner
+    match /users/{userId}/saved_places/{placeId} {
+      allow get: if isValidId(userId) && isValidId(placeId) && isOwner(userId);
+      allow list: if isValidId(userId) &&
+        isOwner(userId) &&
+        resource.data.uid == request.auth.uid &&
+        request.query.limit <= 20;
+
+      allow create: if isValidId(userId) &&
+        isValidId(placeId) &&
+        isOwner(userId) &&
+        isValidSavedPlace(incoming()) &&
+        incoming().id == placeId &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(placeId) && isOwner(userId);
+    }
+
+    function isValidDriverRating(data) {
+      return data.keys().hasAll([
+          'id',
+          'tripId',
+          'driverUid',
+          'passengerUid',
+          'rating',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'tripId',
+          'driverUid',
+          'passengerUid',
+          'rating',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.tripId) &&
+        isValidId(data.driverUid) &&
+        isValidId(data.passengerUid) &&
+        (data.rating is int || data.rating is float) &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        data.createdAt is timestamp;
+    }
+
+    // Verified passenger ratings for completed trips (tamper-proof via live_trips lookup)
+    match /driver_ratings/{tripId} {
+      allow get: if isValidId(tripId) && isSignedIn();
+      allow list: if isSignedIn() &&
+        resource.data.driverUid is string &&
+        request.query.limit <= 50;
+
+      allow create: if isValidId(tripId) &&
+        isSignedIn() &&
+        isValidDriverRating(incoming()) &&
+        incoming().id == tripId &&
+        incoming().tripId == tripId &&
+        incoming().passengerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/live_trips/$(tripId)) &&
+        get(/databases/$(database)/documents/live_trips/$(tripId)).data.status == 'completed' &&
+        get(/databases/$(database)/documents/live_trips/$(tripId)).data.passengerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/live_trips/$(tripId)).data.driverUid == incoming().driverUid;
+
+      allow update: if isValidId(tripId) &&
+        isSignedIn() &&
+        existing().passengerUid == request.auth.uid &&
+        isValidDriverRating(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().tripId == existing().tripId &&
+        incoming().driverUid == existing().driverUid &&
+        incoming().passengerUid == existing().passengerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rating']);
+
+      allow delete: if isValidId(tripId) && (isOwner(existing().passengerUid) || isAdmin());
+    }
+
+    function isValidShareToken(token) {
+      return token is string &&
+        token.size() >= 20 &&
+        token.size() <= 64 &&
+        token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTripShare(data) {
+      return data.keys().hasAll([
+          'id',
+          'tripId',
+          'ownerUid',
+          'driverUid',
+          'driverFirstName',
+          'driverPhotoUrl',
+          'driverPlate',
+          'vehicleType',
+          'pickupName',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationLat',
+          'destinationLng',
+          'driverLat',
+          'driverLng',
+          'status',
+          'isSos',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'tripId',
+          'ownerUid',
+          'driverUid',
+          'driverFirstName',
+          'driverPhotoUrl',
+          'driverPlate',
+          'vehicleType',
+          'pickupName',
+          'pickupLat',
+          'pickupLng',
+          'destinationName',
+          'destinationLat',
+          'destinationLng',
+          'driverLat',
+          'driverLng',
+          'status',
+          'isSos',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidShareToken(data.id) &&
+        isValidId(data.tripId) &&
+        isValidId(data.ownerUid) &&
+        data.driverUid is string &&
+        data.driverUid.size() <= 128 &&
+        data.driverFirstName is string &&
+        data.driverFirstName.size() <= 40 &&
+        isValidOptionalMediaString(data.driverPhotoUrl) &&
+        data.driverPlate is string &&
+        data.driverPlate.size() <= 15 &&
+        data.vehicleType in ['moto', 'carro'] &&
+        data.pickupName is string &&
+        data.pickupName.size() >= 1 &&
+        data.pickupName.size() <= 120 &&
+        isValidLat(data.pickupLat) &&
+        isValidLng(data.pickupLng) &&
+        data.destinationName is string &&
+        data.destinationName.size() >= 1 &&
+        data.destinationName.size() <= 120 &&
+        isValidLat(data.destinationLat) &&
+        isValidLng(data.destinationLng) &&
+        isValidLat(data.driverLat) &&
+        isValidLng(data.driverLng) &&
+        data.status in ['searching', 'accepted', 'arrived', 'in_progress', 'completed', 'cancelled'] &&
+        data.isSos is bool &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Live public trip tracking links protected by high-entropy 20+ char share token (no PII, no listing)
+    match /trip_shares/{shareToken} {
+      allow get: if isValidShareToken(shareToken) && (
+        existing().active == true ||
+        (isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          isAdmin()
+        ))
+      );
+      allow list: if false;
+
+      allow create: if isValidShareToken(shareToken) &&
+        isSignedIn() &&
+        isValidTripShare(incoming()) &&
+        incoming().id == shareToken &&
+        (incoming().ownerUid == request.auth.uid || incoming().driverUid == request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidShareToken(shareToken) &&
+        isSignedIn() &&
+        (existing().ownerUid == request.auth.uid || existing().driverUid == request.auth.uid) &&
+        isValidTripShare(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().tripId == existing().tripId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'driverUid',
+          'driverFirstName',
+          'driverPhotoUrl',
+          'driverPlate',
+          'driverLat',
+          'driverLng',
+          'status',
+          'isSos',
+          'active',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidShareToken(shareToken) &&
+        isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          isAdmin()
+        );
+    }
+
+    function isValidSosAlert(data) {
+      return data.keys().hasAll([
+          'id',
+          'tripId',
+          'passengerUid',
+          'driverUid',
+          'triggeredByUid',
+          'role',
+          'lat',
+          'lng',
+          'vehicleType',
+          'plate',
+          'pickupName',
+          'destinationName',
+          'shareToken',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'tripId',
+          'passengerUid',
+          'driverUid',
+          'triggeredByUid',
+          'role',
+          'lat',
+          'lng',
+          'vehicleType',
+          'plate',
+          'pickupName',
+          'destinationName',
+          'shareToken',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.tripId) &&
+        data.passengerUid is string &&
+        data.passengerUid.size() <= 128 &&
+        data.driverUid is string &&
+        data.driverUid.size() <= 128 &&
+        isValidId(data.triggeredByUid) &&
+        data.role in ['passenger', 'driver'] &&
+        isValidLat(data.lat) &&
+        isValidLng(data.lng) &&
+        data.vehicleType in ['moto', 'carro'] &&
+        data.plate is string &&
+        data.plate.size() <= 15 &&
+        data.pickupName is string &&
+        data.pickupName.size() >= 1 &&
+        data.pickupName.size() <= 120 &&
+        data.destinationName is string &&
+        data.destinationName.size() >= 1 &&
+        data.destinationName.size() <= 120 &&
+        data.shareToken is string &&
+        data.shareToken.size() <= 64 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Real-time SOS emergency alerts visible to trip participants and admin
+    match /sos_alerts/{alertId} {
+      allow get: if isValidId(alertId) &&
+        isSignedIn() && (
+          existing().triggeredByUid == request.auth.uid ||
+          existing().passengerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          isAdmin()
+        );
+
+      allow list: if isAdmin() &&
+        resource.data.active is bool &&
+        request.query.limit <= 50;
+
+      allow create: if isValidId(alertId) &&
+        isSignedIn() &&
+        isValidSosAlert(incoming()) &&
+        incoming().id == alertId &&
+        incoming().triggeredByUid == request.auth.uid &&
+        incoming().active == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(alertId) &&
+        isSignedIn() && (
+          existing().triggeredByUid == request.auth.uid ||
+          existing().passengerUid == request.auth.uid ||
+          existing().driverUid == request.auth.uid ||
+          isAdmin()
+        ) &&
+        isValidSosAlert(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().tripId == existing().tripId &&
+        incoming().triggeredByUid == existing().triggeredByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(alertId) && (isOwner(existing().triggeredByUid) || isAdmin());
+    }
+  }
+}

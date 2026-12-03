@@ -1,0 +1,6 @@
+{
+  "name": "Foke Drivers",
+  "description": "Aplicación móvil de movilidad urbana para toda República Dominicana. Moto de 2 ruedas (mínimo RD$70) y Carro (mínimo RD$150) con mapa en vivo y notificaciones push de llegada.",
+  "requestFramePermissions": ["geolocation", "camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
